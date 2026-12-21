@@ -2,6 +2,8 @@
 
 Ein 3D-Survival-Roguelike in der Ich-Perspektive für den Browser. Du erwachst auf einer prozedural erzeugten Insel – die in Wahrheit das Innere eines riesigen Sacks ist, des **Urbeutels**. Sammle, baue, kämpfe dich durch sechs Biome und vier Verliese, löse die vier Knoten und stelle dich am Ende dem Hüter des Sacks: dem **SACKMEISTER**.
 
+**Direkt im Browser spielen (Einzelspieler):** https://vinzeb08.github.io/sackmeister/
+
 - **Technik:** Three.js (WebGL), TypeScript, Vite, HTML/CSS-Oberfläche, Node.js-Server mit WebSockets (`ws`)
 - **Einzelspieler** läuft komplett im Browser, ohne Server
 - **Koop** für bis zu 4 Spieler, mit Lobbys; der Server rechnet alle wichtigen Spielvorgänge

@@ -13,4 +13,7 @@ html = html
   .replace('</body>', () => `<script type="module">${code}</script>\n</body>`);
 mkdirSync('standalone', { recursive: true });
 writeFileSync('standalone/SACKMEISTER.html', html);
+// dieselbe Datei als Startseite für GitHub Pages
+mkdirSync('docs', { recursive: true });
+writeFileSync('docs/index.html', html);
 console.log(`standalone/SACKMEISTER.html (${(html.length / 1e6).toFixed(2)} MB)`);
