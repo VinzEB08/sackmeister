@@ -1,0 +1,32 @@
+{
+  "name": "sackmeister",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SACKMEISTER – 3D Survival-Roguelike im Browser (Three.js + TypeScript + Vite) mit Node.js-WebSocket-Koop",
+  "scripts": {
+    "dev": "vite",
+    "server": "tsx server/index.ts",
+    "start": "npm run build && tsx server/index.ts --serve-dist",
+    "build": "tsc --noEmit && vite build",
+    "standalone": "npm run build && node scripts/standalone.mjs",
+    "typecheck": "tsc --noEmit",
+    "test:sim": "tsx tests/sim.test.ts",
+    "test:mp": "tsx tests/multiplayer.test.ts",
+    "test": "tsx tests/sim.test.ts && tsx tests/multiplayer.test.ts && tsx tests/float.check.ts",
+    "test:balance": "tsx tests/balance.test.ts",
+    "test:firefox": "tsx tests/firefox.check.ts"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  }
+}
