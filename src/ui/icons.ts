@@ -3,6 +3,8 @@ import { ITEMS, TIER_COLORS } from '../../shared/items';
 
 const cache = new Map<string, string>();
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
+/** Farbe aufhellen (f > 1) oder abdunkeln (f < 1) */
+const tint = (n: number, f: number) => hex(((Math.min(255, ((n >> 16) & 255) * f + (f > 1 ? 30 : 0)) << 16) | (Math.min(255, ((n >> 8) & 255) * f + (f > 1 ? 30 : 0)) << 8) | Math.min(255, (n & 255) * f + (f > 1 ? 30 : 0))) & 0xffffff);
 
 export function icon(id: string): string {
   const c = cache.get(id);
@@ -178,17 +180,66 @@ export function icon(id: string): string {
     } else if (id === 'fiber' || id === 'soul_thread') {
       for (let i = 0; i < 4; i++) stroke(3, col, [16 + i * 6, 54, 24 + i * 6, 12]);
     } else if (id.includes('ore') || id === 'stone' || id === 'flint' || id === 'coal' || id === 'obsidian') {
-      poly(col, [14, 40, 22, 20, 40, 14, 52, 30, 46, 50, 24, 52]);
+      // kantiger Brocken mit heller Oberseite und dunkler Unterseite
+      const base = d.color ?? 0x888888;
+      poly(col, [10, 42, 18, 20, 38, 10, 54, 26, 50, 48, 26, 56]);
+      poly(tint(base, 1.35), [18, 20, 38, 10, 54, 26, 34, 30]);
+      poly(tint(base, 0.6), [34, 30, 54, 26, 50, 48, 26, 56]);
       if (id.includes('ore')) {
-        blob(28, 30, 4, '#fff8');
-        blob(40, 38, 3, '#fff8');
+        poly('#fff', [24, 34, 30, 30, 32, 38]);
+        poly('#fffc', [40, 40, 46, 36, 46, 44]);
       }
+    } else if (id === 'hide') {
+      // ausgebreitetes Fell mit vier Zipfeln
+      poly(col, [20, 10, 44, 10, 48, 20, 58, 18, 52, 32, 58, 48, 46, 46, 42, 56, 22, 56, 18, 46, 6, 48, 12, 32, 6, 18, 16, 20]);
+      poly(tint(d.color ?? 0x8a6a40, 0.7), [26, 22, 38, 22, 40, 44, 24, 44]);
+    } else if (id === 'bone') {
+      stroke(8, col, [18, 46, 46, 18]);
+      for (const [x, y] of [[14, 44], [20, 50], [44, 14], [50, 20]]) blob(x, y, 6, col);
+    } else if (id === 'ember_core') {
+      blob(32, 32, 20, col);
+      blob(32, 32, 12, '#ffd040');
+      blob(27, 26, 5, '#fff');
     } else if (id.includes('crystal') || id.includes('shard') || id === 'arcanite' || id === 'amber') {
       poly(col, [32, 6, 44, 30, 32, 58, 20, 30]);
       blob(30, 24, 3, '#fff');
     } else blob(32, 34, 16, col);
   }
-  const url = cv.toDataURL();
+  const url = pixelate(cv).toDataURL();
   cache.set(id, url);
   return url;
+}
+
+const PX = 16; // Auflösung der Pixel-Icons
+/** Retro-Look: auf 16×16 verkleinern, Alpha hart schneiden, Farben stufen, dunkle Kontur, dann ohne Glättung hochskalieren */
+function pixelate(src: HTMLCanvasElement): HTMLCanvasElement {
+  const s = document.createElement('canvas');
+  s.width = s.height = PX;
+  const g = s.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(src, 0, 0, PX, PX);
+  const img = g.getImageData(0, 0, PX, PX);
+  const d = img.data;
+  const solid = new Uint8Array(PX * PX);
+  for (let i = 0; i < PX * PX; i++) {
+    const a = d[i * 4 + 3];
+    if (a < 90) continue;
+    solid[i] = 1;
+    // halbtransparente Randpixel auf volle Farbe bringen, dann in 8er-Stufen
+    for (let c = 0; c < 3; c++) d[i * 4 + c] = Math.min(255, Math.round((d[i * 4 + c] * 255) / a / 32) * 32);
+    d[i * 4 + 3] = 255;
+  }
+  for (let i = 0; i < PX * PX; i++) {
+    if (solid[i]) continue;
+    const x = i % PX, y = (i / PX) | 0;
+    const near = (x > 0 && solid[i - 1]) || (x < PX - 1 && solid[i + 1]) || (y > 0 && solid[i - PX]) || (y < PX - 1 && solid[i + PX]);
+    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 20;
+    d[i * 4 + 3] = near ? 255 : 0;
+  }
+  g.putImageData(img, 0, 0);
+  const out = document.createElement('canvas');
+  out.width = out.height = 64;
+  const o = out.getContext('2d')!;
+  o.imageSmoothingEnabled = false;
+  o.drawImage(s, 0, 0, 64, 64);
+  return out;
 }

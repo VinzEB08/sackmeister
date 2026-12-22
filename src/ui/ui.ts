@@ -865,9 +865,14 @@ export class UI {
     }
     // Interaktion
     const t = g.interactTarget;
+    const dm = g.demolishTarget >= 0 && !g.placeGhost ? g.wv.buildings.get(g.demolishTarget) : undefined;
+    const dmTxt = dm ? `<kbd>X</kbd> ${esc(ITEMS[dm.userData.type]?.name ?? 'Bauwerk')} abbauen` : '';
     if (t && !this.anyOpen() && y?.st === 0) {
       const prog = t.type === 'revive' && g.reviveHold > 0 ? ` <i class="prog" style="width:${(g.reviveHold / 1.6) * 100}%"></i>` : '';
-      this.promptEl.innerHTML = `<kbd>E</kbd> ${esc(t.label)}${prog}`;
+      this.promptEl.innerHTML = `<kbd>E</kbd> ${esc(t.label)}${prog}${dmTxt ? ' · ' + dmTxt : ''}`;
+      this.promptEl.classList.add('on');
+    } else if (dmTxt && !this.anyOpen() && y?.st === 0) {
+      this.promptEl.innerHTML = dmTxt;
       this.promptEl.classList.add('on');
     } else if (g.placeGhost && !this.anyOpen()) {
       this.promptEl.innerHTML = `<kbd>LMB</kbd> platzieren · <kbd>R</kbd>/Mausrad drehen${g.placeOk ? '' : ' · <span style="color:#f66">hier nicht möglich</span>'}`;

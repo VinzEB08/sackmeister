@@ -6,6 +6,8 @@ import { weaponMesh } from './models';
 import { ITEMS } from '../../shared/items';
 
 const BASE = new THREE.Vector3(0.3, -0.3, -0.5);
+const TRAIL = 14; // Stützpunkte der Schwungspur
+const TRAIL_LIFE = 0.14;
 
 export class ViewModel {
   scene = new THREE.Scene();
@@ -21,12 +23,35 @@ export class ViewModel {
   private sway = new THREE.Vector2();
   private lastQ = new THREE.Quaternion();
   private switchT = 1;
+  /** Schwungspur: Band zwischen Klingenmitte und Spitze, in Kamera-Koordinaten */
+  private tip = new THREE.Vector3();
+  private mid = new THREE.Vector3();
+  private samples: { a: THREE.Vector3; b: THREE.Vector3; age: number }[] = [];
+  private trail = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.ShaderMaterial({
+      vertexShader: 'attribute float alpha; varying float vA; void main(){ vA=alpha; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'varying float vA; void main(){ gl_FragColor=vec4(1.0,0.96,0.85,vA*0.55); }',
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
 
   constructor() {
     this.sun.position.set(0.4, 1, 0.6);
     this.scene.add(this.hemi, this.sun, this.root);
     this.root.add(this.arm);
     this.arm.add(this.item);
+    const g = this.trail.geometry;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL * 6), 3));
+    g.setAttribute('alpha', new THREE.BufferAttribute(new Float32Array(TRAIL * 2), 1));
+    const idx: number[] = [];
+    for (let i = 0; i < TRAIL - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(idx);
+    this.trail.frustumCulled = false;
+    this.root.add(this.trail);
   }
 
   private setItem(id: string) {
@@ -34,6 +59,8 @@ export class ViewModel {
     if (this.itemId !== '-') this.switchT = 0;
     this.itemId = id;
     this.item.clear();
+    this.item.userData.w = null;
+    this.samples.length = 0;
     // Werkzeug groß unten rechts (Griff unterm Bildrand); ein Stein liegt als Brocken da; leere Hände zeigen nichts
     const w = !id ? null : id === 'stone' || id === 'flint' ? mesh({ s: 'dodeca', w: 0.11, sy: 0.8, c: ITEMS[id].color }) : weaponMesh(id);
     if (!w) return;
@@ -49,6 +76,18 @@ export class ViewModel {
     }
     w.scale.setScalar(0.72);
     this.item.add(w);
+    // Klingenspitze und -mitte im Modell (Waffen zeigen nach +y)
+    const box = new THREE.Box3();
+    w.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.geometry.computeBoundingBox();
+        box.union(m.geometry.boundingBox!);
+      }
+    });
+    this.tip.set(0, box.max.y * 0.95, 0);
+    this.mid.set(0, box.max.y * 0.5, 0);
+    this.item.userData.w = w;
   }
 
   /** Lichter der Welt übernehmen, damit das Werkzeug nachts nicht leuchtet. */
@@ -148,5 +187,39 @@ export class ViewModel {
     this.rot.set(this.rot.x + (r.x - this.rot.x) * a, this.rot.y + (r.y - this.rot.y) * a, this.rot.z + (r.z - this.rot.z) * a);
     this.arm.position.copy(this.pos);
     this.arm.rotation.copy(this.rot);
+    this.updateTrail(dt, snap && !!this.item.userData.w && this.itemId !== 'stone' && this.itemId !== 'flint' && type !== 'bow');
+  }
+
+  private updateTrail(dt: number, swinging: boolean) {
+    for (const s of this.samples) s.age += dt;
+    while (this.samples.length && this.samples[0].age > TRAIL_LIFE) this.samples.shift();
+    if (swinging) {
+      const w = this.item.userData.w as THREE.Object3D;
+      this.root.updateMatrixWorld(true);
+      const inv = this.root.matrixWorld.clone().invert();
+      const a = this.mid.clone().applyMatrix4(w.matrixWorld).applyMatrix4(inv);
+      const b = this.tip.clone().applyMatrix4(w.matrixWorld).applyMatrix4(inv);
+      const last = this.samples[this.samples.length - 1];
+      if (!last || last.b.distanceToSquared(b) > 1e-5) this.samples.push({ a, b, age: 0 });
+      if (this.samples.length > TRAIL) this.samples.shift();
+    }
+    const g = this.trail.geometry;
+    const pos = g.attributes.position.array as Float32Array;
+    const al = g.attributes.alpha.array as Float32Array;
+    const n = this.samples.length;
+    for (let i = 0; i < TRAIL; i++) {
+      // fehlende Stützpunkte auf den ältesten legen: entartete, unsichtbare Dreiecke
+      const s = this.samples[Math.max(0, Math.min(n - 1, i - (TRAIL - n)))];
+      const k = s && i >= TRAIL - n ? (1 - s.age / TRAIL_LIFE) * ((i - (TRAIL - n)) / Math.max(1, n - 1)) : 0;
+      if (s) {
+        s.a.toArray(pos, i * 6);
+        s.b.toArray(pos, i * 6 + 3);
+      }
+      al[i * 2] = k * 0.3;
+      al[i * 2 + 1] = k;
+    }
+    this.trail.visible = n > 1;
+    g.attributes.position.needsUpdate = true;
+    g.attributes.alpha.needsUpdate = true;
   }
 }

@@ -171,6 +171,16 @@ async function main() {
   const walk = await evaluate(ctx, `const w=(ms)=>new Promise(r=>setTimeout(r,ms)); const g=window.__game; const P=g.player; const p0=P.pos.clone(); let busy=0; g.input.keys.add('KeyW'); for(let i=0;i<8;i++){ g.input.mouse.lP=true; await w(150); if(P.busy==='light') busy++; } g.input.keys.delete('KeyW'); return { moved: +P.pos.distanceTo(p0).toFixed(2), busy, grass: g.wv.grass.count };`);
   check('Weiterlaufen beim Schlagen', walk.moved > 4 && walk.busy >= 4, JSON.stringify(walk));
   check('Hohes Gras im Grünwald', walk.grass > 1000, `${walk.grass} Büschel`);
+  const demo = await evaluate(ctx, `const w=(ms)=>new Promise(r=>setTimeout(r,ms)); const g=window.__game; const P=g.player;
+    const count=()=>g.you.inv.filter(s=>s&&s.id==='campfire').reduce((a,s)=>a+s.n,0);
+    g.act({k:'cheat',cmd:'give',arg:'campfire 1'}); await w(500); const before=count();
+    const fx=-Math.sin(P.camYaw), fz=-Math.cos(P.camYaw); const x=Math.round((P.pos.x+fx*2.5)*2)/2, z=Math.round((P.pos.z+fz*2.5)*2)/2;
+    g.act({k:'place',slot:g.you.inv.findIndex(s=>s&&s.id==='campfire'),x,z,rot:0}); await w(600);
+    const id=[...g.wv.buildings].find(([,b])=>Math.hypot(b.position.x-x,b.position.z-z)<0.6)?.[0] ?? -1; const placed=count();
+    const prompt=document.querySelector('#prompt')?.textContent ?? ''; const target=g.demolishTarget;
+    g.input.pressed.add('KeyX'); await w(600);
+    return { id, target, prompt, before, placed, after: count(), gone: !g.wv.buildings.has(id) };`);
+  check('Bauwerk anschauen und mit X abbauen', demo.id >= 0 && demo.target === demo.id && demo.prompt.includes('abbauen') && demo.gone && demo.after === demo.before, JSON.stringify(demo));
   console.log('  Screenshot: ' + (await shot(ctx, 'ff-game.png')));
 
   // Sackmeister-Arena

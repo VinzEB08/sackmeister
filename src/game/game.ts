@@ -152,6 +152,10 @@ export class Game {
   music: MusicKind = 'none';
   pz = new Map<number, NonNullable<BuildingEnt['pz']>>();
   interactTarget: { type: string; id: number; label: string; x: number; z: number; key?: string } | null = null;
+  /** Bauwerk, das X gerade abbauen würde (-1: keins) */
+  demolishTarget = -1;
+  /** kurzes Einfrieren der Gegner bei eigenen Nahkampftreffern (Trefferwucht) */
+  private hitStop = 0;
   reviveHold = 0;
   lastSnapAt = 0;
   vm = new ViewModel();
@@ -552,6 +556,7 @@ export class Game {
           if (e.crit) this.particles.ring(e.x, e.y - 0.5, e.z, 0.7, 14, 0xffe060, 0.4);
           audio.play(e.crit ? 'crit' : 'hit', e as any);
           if (e.crit && near(e.x, e.z, 8)) this.player.shake = Math.max(this.player.shake, 0.2);
+          if ((this.player.busy === 'light' || this.player.busy === 'heavy') && near(e.x, e.z, 7)) this.hitStop = e.crit || this.player.busy === 'heavy' ? 0.1 : 0.06;
         }
         break;
       }
@@ -736,6 +741,14 @@ export class Game {
       case 'build-':
         this.pz.delete(e.id);
         if (this.ui.panel === 'station' && this.ui.stationId === e.id) this.ui.close();
+        {
+          const bm = this.wv.buildings.get(e.id)?.position;
+          if (bm && near(bm.x, bm.z, 40)) {
+            this.puff(bm.x, bm.y + 0.3, bm.z, 14, DUST_COL[this.biome] ?? 0xa09070, 0.9);
+            this.dust.emit(bm.x, bm.y + 0.8, bm.z, 16, { color: 0x8a6a40, color2: 0xb0b0b0, speed: 5, up: 4, size: 0.14, life: 0.9, grav: 16, spread: 0.8 });
+            audio.play('wood', bm);
+          }
+        }
         this.wv.removeBuilding(e.id);
         this.world.removeDynBox(e.id);
         break;
@@ -899,7 +912,8 @@ export class Game {
     poseRig(rig, P.anim, P.animT, P.walkPhase, hd?.weapon?.type ?? hd?.tool?.type ?? '');
     rig.root.visible = this.intro >= 9.5 || this.victory >= 0; // eigener Körper nur in Zwischensequenzen
     this.updateRemotes(dt);
-    this.updateEnemies(dt);
+    this.updateEnemies(this.hitStop > 0 ? dt * 0.08 : dt);
+    this.hitStop -= dt;
     this.updateProjs(dt);
     this.updatePlacement();
     this.updateInteract(dt);
@@ -959,18 +973,8 @@ export class Game {
     if (I.mouse.wheel && this.placeGhost) this.placeRot = (this.placeRot + (I.mouse.wheel > 0 ? 1 : -1) * (Math.PI / 4) + Math.PI * 2) % (Math.PI * 2);
     if (I.hit('KeyG')) this.transport.send({ t: 'act', a: { k: 'drop', slot: y.sel, all: I.down('ShiftLeft') } });
     if (I.hit('KeyX')) {
-      // Eigenes Gebäude in der Nähe abreißen
-      let best = -1;
-      let bd = 4;
-      for (const [id, b] of this.wv.buildings) {
-        const d = Math.hypot(b.position.x - this.player.pos.x, b.position.z - this.player.pos.z);
-        if (d < bd) {
-          bd = d;
-          best = id;
-        }
-      }
-      if (best >= 0) this.transport.send({ t: 'act', a: { k: 'demolish', id: best } });
-      else this.ui.toast('Kein Bauwerk in der Nähe.', 'info');
+      if (this.demolishTarget >= 0) this.transport.send({ t: 'act', a: { k: 'demolish', id: this.demolishTarget } });
+      else this.ui.toast('Schau ein Bauwerk aus der Nähe an, um es mit X abzubauen.', 'info');
     }
     if (I.hit('KeyE')) this.interact();
     if (y.st === 2 && I.hit('Space')) this.transport.send({ t: 'act', a: { k: 'respawn' } });
@@ -1059,6 +1063,18 @@ export class Game {
       const r = p.kind === 'gate' ? 7 : 3.8;
       if (p.kind === 'gate' && this.knots.length < 4) continue;
       consider('portal', p.id, p.label, p.x, p.z, r);
+    }
+    // Abbauen: das Bauwerk, auf das man schaut (oder in dem man fast steht)
+    const fx = -Math.sin(this.player.camYaw), fz = -Math.cos(this.player.camYaw);
+    let dd = 1e9;
+    this.demolishTarget = -1;
+    for (const [id, b] of this.wv.buildings) {
+      const dx = b.position.x - P.x, dz = b.position.z - P.z, d = Math.hypot(dx, dz);
+      if (d > 4 || Math.abs(b.position.y - P.y) > 4) continue;
+      if ((d < 1.2 || (dx * fx + dz * fz) / d > 0.55) && d < dd) {
+        dd = d;
+        this.demolishTarget = id;
+      }
     }
     // Wiederbeleben
     for (const [id, r] of this.remotes) {
